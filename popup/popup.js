@@ -2,9 +2,11 @@
   'use strict';
 
   const STORAGE_KEY = 'saved_text';
+  const PREVIOUS_STORAGE_KEY = 'previous_text';
   const VOCAB_STORAGE_KEY = 'vocab_list';
   const DEFAULT_VOCAB_PATH = 'data/default-vocab.csv';
   const SAVE_DEBOUNCE_MS = 250;
+  const TYPING_PAUSE_MS = 3000;
   const MAX_NORMAL_CHARS = 300;
 
   /**
@@ -77,6 +79,15 @@
       return typeof value === 'string' ? value : '';
     },
 
+    async loadPreviousText() {
+      const value = await this._readKey(PREVIOUS_STORAGE_KEY);
+      return typeof value === 'string' ? value : null;
+    },
+
+    async savePreviousTextNow(value) {
+      await this._writeKey(PREVIOUS_STORAGE_KEY, typeof value === 'string' ? value : null);
+    },
+
     saveText(value) {
       this._pendingValue = value;
       if (this._debounceTimer !== null) {
@@ -132,6 +143,45 @@
   class TextEditorController {
     constructor(textarea) {
       this.textarea = textarea;
+      this.onUserChange = null;
+      this._lastKnownValue = '';
+      this._previousState = null;
+      this._lastTypingBurstAt = 0;
+    }
+
+    initHistory(currentValue, savedPreviousValue) {
+      this._lastKnownValue = typeof currentValue === 'string' ? currentValue : '';
+      this._previousState = typeof savedPreviousValue === 'string' ? savedPreviousValue : null;
+      this._lastTypingBurstAt = 0;
+    }
+
+    _recordPreviousState(value) {
+      this._previousState = value;
+      void StorageManager.savePreviousTextNow(value);
+    }
+
+    handleUserInput(inputType = '') {
+      const nextValue = this.textarea.value;
+      if (nextValue === this._lastKnownValue) {
+        return;
+      }
+
+      const now = Date.now();
+      const isContinuousTyping =
+        inputType === 'insertText' ||
+        inputType === 'deleteContentBackward' ||
+        inputType === 'deleteContentForward';
+
+      if (
+        !isContinuousTyping ||
+        now - this._lastTypingBurstAt > TYPING_PAUSE_MS ||
+        this._previousState === null
+      ) {
+        this._recordPreviousState(this._lastKnownValue);
+      }
+
+      this._lastTypingBurstAt = isContinuousTyping ? now : 0;
+      this._lastKnownValue = nextValue;
     }
 
     getSelectionRange() {
@@ -158,22 +208,44 @@
       this.textarea.classList.toggle('is-over-limit', isOverLimit);
     }
 
-    deleteAction() {
-      const { start, end, hasSelection } = this.getSelectionRange();
-      let nextValue = '';
-      let nextCursor = 0;
+    setTextAndPersist(nextText, { focus = true, recordUndo = true } = {}) {
+      const safeText = typeof nextText === 'string' ? nextText : '';
+      if (recordUndo && safeText !== this._lastKnownValue) {
+        this._recordPreviousState(this._lastKnownValue);
+      }
+      this.textarea.value = safeText;
+      this._lastKnownValue = safeText;
+      this._lastTypingBurstAt = 0;
+      this.updateLengthState();
+      if (focus) {
+        this.focusAtEnd();
+      }
+      void StorageManager.saveTextNow(safeText);
+    }
 
-      if (hasSelection) {
-        const current = this.textarea.value;
-        nextValue = current.slice(0, start) + current.slice(end);
-        nextCursor = start;
+    clearAll() {
+      this.setTextAndPersist('');
+    }
+
+    resetAction() {
+      if (this._previousState === null || this._previousState === this.textarea.value) {
+        this.focusAtEnd();
+        return false;
       }
 
-      this.textarea.value = nextValue;
+      const restoredValue = this._previousState;
+      this._previousState = null;
+      this._lastKnownValue = restoredValue;
+      this._lastTypingBurstAt = 0;
+      this.textarea.value = restoredValue;
       this.updateLengthState();
-      this.textarea.focus();
-      this.textarea.setSelectionRange(nextCursor, nextCursor);
-      void StorageManager.saveTextNow(nextValue);
+      this.focusAtEnd();
+      if (typeof this.onUserChange === 'function') {
+        this.onUserChange();
+      }
+      void StorageManager.savePreviousTextNow(null);
+      void StorageManager.saveTextNow(restoredValue);
+      return true;
     }
 
     insertDictatedText(transcript) {
@@ -197,10 +269,19 @@
       const nextValue = before + inserted + after;
       const newCursorPos = before.length + inserted.length - (needsTrailingSpace ? 1 : 0);
 
+      if (nextValue !== current) {
+        this._recordPreviousState(current);
+      }
+
       this.textarea.value = nextValue;
+      this._lastKnownValue = nextValue;
+      this._lastTypingBurstAt = 0;
       this.updateLengthState();
       this.textarea.focus();
       this.textarea.setSelectionRange(newCursorPos, newCursorPos);
+      if (typeof this.onUserChange === 'function') {
+        this.onUserChange();
+      }
       void StorageManager.saveTextNow(nextValue);
     }
   }
@@ -439,7 +520,7 @@
         if (target.closest('#main-textarea') || target.closest('#btn-write')) {
           return;
         }
-        discardTrailing = Boolean(target.closest('#btn-delete'));
+        discardTrailing = Boolean(target.closest('#btn-reset'));
       }
 
       this.stop({ discardTrailing });
@@ -864,12 +945,30 @@
    * Coordinates active clip tracking and the "replay" button against http://120.79.192.226/*.
    */
   class ClipBridgeController {
-    constructor(replayButton, statusHintEl, dictation) {
+    constructor(replayButton, submitButton, editor, statusHintEl, dictation) {
       this.replayButton = replayButton;
+      this.submitButton = submitButton;
+      this.editor = editor;
       this.statusHintEl = statusHintEl;
       this.dictation = dictation;
       this.activeClip = null;
+      this._lastLoadedClipKey = null;
+      this._hasUnsavedLocalEdits = false;
       this._hintTimer = null;
+    }
+
+    markLocalEdit() {
+      this._hasUnsavedLocalEdits = true;
+    }
+
+    _getClipKey(clip) {
+      if (!clip) {
+        return null;
+      }
+      if (clip.detailsId) {
+        return clip.detailsId;
+      }
+      return `${clip.title || ''}|${clip.time || ''}|${clip.index ?? ''}`;
     }
 
     _showTransientHint(message, isWarning = false) {
@@ -898,10 +997,64 @@
 
     setActiveClip(clip) {
       this.activeClip = clip || null;
+      const label = formatClipLabel(clip);
       if (this.replayButton) {
-        this.replayButton.title = clip
-          ? `Replay ${formatClipLabel(clip)}`
-          : 'Replay selected clip';
+        this.replayButton.title = clip ? `Replay ${label}` : 'Replay selected clip';
+      }
+      if (this.submitButton) {
+        this.submitButton.title = clip
+          ? `Submit text to ${label}`
+          : 'Submit text to selected clip';
+      }
+    }
+
+    _loadClipCaptionIntoEditor(clip, { showHint = true } = {}) {
+      if (!clip) {
+        return;
+      }
+      const nextText = typeof clip.captionText === 'string' ? clip.captionText : '';
+      this.editor.setTextAndPersist(nextText, { focus: false });
+      this._lastLoadedClipKey = this._getClipKey(clip);
+      this._hasUnsavedLocalEdits = false;
+      if (showHint) {
+        this._showTransientHint(`Loaded ${formatClipLabel(clip)}`, false);
+      }
+    }
+
+    async _sendActionToClipTab(payload, { allowPermissionPrompt = false } = {}) {
+      const tab = await findTargetClipTab();
+      if (!tab) {
+        this._showTransientHint('Open http://120.79.192.226/ in the browser first.', true);
+        return null;
+      }
+
+      try {
+        return await sendMessageToTab(tab.id, payload);
+      } catch (_) {
+        let injected = false;
+        try {
+          injected = await ensureClipBridgeInjected(tab.id);
+        } catch (_) {
+          if (allowPermissionPrompt) {
+            const ext = getExtensionApi();
+            if (ext && ext.api.permissions && typeof ext.api.permissions.request === 'function') {
+              const granted = ext.isPromiseBased
+                ? await ext.api.permissions.request({ origins: [TARGET_URL_PATTERN] })
+                : await new Promise((resolve) =>
+                    ext.api.permissions.request({ origins: [TARGET_URL_PATTERN] }, resolve)
+                  );
+              if (granted) {
+                injected = await ensureClipBridgeInjected(tab.id);
+              }
+            }
+          }
+        }
+
+        if (!injected) {
+          throw new Error('Could not connect to the labeling page.');
+        }
+
+        return sendMessageToTab(tab.id, payload);
       }
     }
 
@@ -921,6 +1074,13 @@
         }
         if (response && response.ok && response.clip) {
           this.setActiveClip(response.clip);
+          if (
+            this._lastLoadedClipKey === null &&
+            this.editor.textarea.value.length === 0 &&
+            response.clip.captionText
+          ) {
+            this._loadClipCaptionIntoEditor(response.clip, { showHint: false });
+          }
         }
       } catch (_) {
         // Ignore if page is not ready or permission not yet granted.
@@ -928,51 +1088,62 @@
     }
 
     async replayActiveClip() {
-      const tab = await findTargetClipTab();
-      if (!tab) {
-        this._showTransientHint('Open http://120.79.192.226/ in Firefox first.', true);
+      try {
+        const response = await this._sendActionToClipTab(
+          { type: 'REPLAY_ACTIVE_CLIP' },
+          { allowPermissionPrompt: true }
+        );
+        if (!response) {
+          return;
+        }
+
+        if (response.ok) {
+          this.setActiveClip(response.clip);
+          this._showTransientHint(`Replayed ${formatClipLabel(response.clip)}`, false);
+        } else {
+          this._showTransientHint(
+            response.error || 'Click a clip on the page first.',
+            true
+          );
+        }
+      } catch (err) {
+        console.error('Replay click failed:', err);
+        this._showTransientHint(
+          'Allow site access for 120.79.192.226 or refresh the page.',
+          true
+        );
+      }
+    }
+
+    async submitToActiveClip() {
+      const textToSubmit = this.editor.textarea.value;
+      if (textToSubmit.length === 0) {
+        this._showTransientHint('Textarea is empty — nothing to submit.', true);
         return;
       }
 
       try {
-        let response = null;
-        try {
-          response = await sendMessageToTab(tab.id, { type: 'REPLAY_ACTIVE_CLIP' });
-        } catch (_) {
-          let injected = false;
-          try {
-            injected = await ensureClipBridgeInjected(tab.id);
-          } catch (_) {
-            const ext = getExtensionApi();
-            if (ext && ext.api.permissions && typeof ext.api.permissions.request === 'function') {
-              const granted = ext.isPromiseBased
-                ? await ext.api.permissions.request({ origins: [TARGET_URL_PATTERN] })
-                : await new Promise((resolve) =>
-                    ext.api.permissions.request({ origins: [TARGET_URL_PATTERN] }, resolve)
-                  );
-              if (granted) {
-                injected = await ensureClipBridgeInjected(tab.id);
-              }
-            }
-          }
-
-          if (injected) {
-            response = await sendMessageToTab(tab.id, { type: 'REPLAY_ACTIVE_CLIP' });
-          } else {
-            throw new Error('Could not connect to the labeling page.');
-          }
+        const response = await this._sendActionToClipTab(
+          { type: 'SUBMIT_TO_ACTIVE_CLIP', text: textToSubmit },
+          { allowPermissionPrompt: true }
+        );
+        if (!response) {
+          return;
         }
 
-        if (response && response.ok) {
+        if (response.ok) {
+          this.editor.clearAll();
+          this._hasUnsavedLocalEdits = false;
           this.setActiveClip(response.clip);
-          this._showTransientHint(`Replayed ${formatClipLabel(response.clip)}`, false);
+          this._showTransientHint(`Submitted to ${formatClipLabel(response.clip)}`, false);
         } else {
-          const msg =
-            (response && response.error) || 'Click a clip on the page first.';
-          this._showTransientHint(msg, true);
+          this._showTransientHint(
+            response.error || 'Click a clip on the page first.',
+            true
+          );
         }
       } catch (err) {
-        console.error('Replay click failed:', err);
+        console.error('Submit to clip failed:', err);
         this._showTransientHint(
           'Allow site access for 120.79.192.226 or refresh the page.',
           true
@@ -987,8 +1158,19 @@
       }
 
       ext.api.runtime.onMessage.addListener((message) => {
-        if (message && message.type === 'CLIP_SELECTED') {
-          this.setActiveClip(message.clip);
+        if (!message || message.type !== 'CLIP_SELECTED' || !message.clip) {
+          return;
+        }
+
+        this.setActiveClip(message.clip);
+        const nextKey = this._getClipKey(message.clip);
+        const isSameClip = nextKey === this._lastLoadedClipKey;
+        const editorIsEmpty = this.editor.textarea.value.length === 0;
+
+        if (!isSameClip) {
+          this._loadClipCaptionIntoEditor(message.clip, { showHint: true });
+        } else if (!message.clickedActionControl && (!this._hasUnsavedLocalEdits || editorIsEmpty)) {
+          this._loadClipCaptionIntoEditor(message.clip, { showHint: false });
         }
       });
     }
@@ -1334,8 +1516,9 @@
   document.addEventListener('DOMContentLoaded', async () => {
     const textarea = document.getElementById('main-textarea');
     const btnPlay = document.getElementById('btn-play');
+    const btnSubmit = document.getElementById('btn-submit');
     const btnSettings = document.getElementById('btn-settings');
-    const btnDelete = document.getElementById('btn-delete');
+    const btnReset = document.getElementById('btn-reset');
     const btnRead = document.getElementById('btn-read');
     const btnWrite = document.getElementById('btn-write');
     const btnClose = document.getElementById('btn-close');
@@ -1351,14 +1534,24 @@
     const clearBtn = document.getElementById('btn-clear-vocab');
     const settingsStatusEl = document.getElementById('settings-status');
 
-    if (!textarea || !btnPlay || !btnSettings || !btnDelete || !btnRead || !btnWrite || !btnClose) {
+    if (
+      !textarea ||
+      !btnPlay ||
+      !btnSubmit ||
+      !btnSettings ||
+      !btnReset ||
+      !btnRead ||
+      !btnWrite ||
+      !btnClose
+    ) {
       return;
     }
 
     const editor = new TextEditorController(textarea);
     const reader = new SpeechReader(editor, btnRead);
     const dictation = new SpeechDictation(editor, btnWrite, reader, statusHintEl);
-    const clipBridge = new ClipBridgeController(btnPlay, statusHintEl, dictation);
+    const clipBridge = new ClipBridgeController(btnPlay, btnSubmit, editor, statusHintEl, dictation);
+    editor.onUserChange = () => clipBridge.markLocalEdit();
     const vocabManager = new VocabManager(editor, {
       searchInput,
       dropdownEl,
@@ -1383,15 +1576,21 @@
     };
     textarea.addEventListener('input', markEdited, { once: true });
 
-    const savedText = await StorageManager.loadText();
+    const [savedText, savedPreviousText] = await Promise.all([
+      StorageManager.loadText(),
+      StorageManager.loadPreviousText()
+    ]);
     if (!userEditedBeforeLoad && savedText) {
       textarea.value = savedText;
     }
+    editor.initHistory(textarea.value, savedPreviousText);
     editor.updateLengthState();
     editor.focusAtEnd();
 
-    textarea.addEventListener('input', () => {
+    textarea.addEventListener('input', (event) => {
+      editor.handleUserInput(event.inputType || '');
       editor.updateLengthState();
+      clipBridge.markLocalEdit();
       StorageManager.saveText(textarea.value);
     });
 
@@ -1399,8 +1598,16 @@
       void clipBridge.replayActiveClip();
     });
 
-    btnDelete.addEventListener('click', () => {
-      editor.deleteAction();
+    btnSubmit.addEventListener('click', () => {
+      void clipBridge.submitToActiveClip();
+    });
+
+    btnReset.addEventListener('click', () => {
+      const restored = editor.resetAction();
+      clipBridge._showTransientHint(
+        restored ? 'Restored previous text.' : 'No previous text state saved.',
+        !restored
+      );
     });
 
     btnRead.addEventListener('click', () => {

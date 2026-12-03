@@ -7,6 +7,8 @@
   window.__voicePadClipBridgeInstalled = true;
 
   const CLIP_CARD_SELECTOR = '.action-card';
+  const CAPTION_TEXTAREA_SELECTOR =
+    'textarea.action-caption-textarea, textarea.phonetic-textarea, .action-body textarea, textarea';
   const INTERACTIVE_SELECTOR = 'button, textarea, input, select, option, a, [role="button"]';
 
   let activeCardEl = null;
@@ -21,6 +23,24 @@
       return chrome;
     }
     return null;
+  }
+
+  function findCaptionTextarea(card) {
+    if (!card || !(card instanceof Element)) {
+      return null;
+    }
+    return card.querySelector(CAPTION_TEXTAREA_SELECTOR);
+  }
+
+  function readCaptionText(card) {
+    const textarea = findCaptionTextarea(card);
+    if (!textarea) {
+      return '';
+    }
+    if (typeof textarea.value === 'string' && textarea.value.length > 0) {
+      return textarea.value;
+    }
+    return textarea.getAttribute('value') || '';
   }
 
   function extractClipMeta(card) {
@@ -38,11 +58,12 @@
       detailsId: detailsEl ? detailsEl.id : null,
       title: titleEl ? titleEl.textContent.trim() : index >= 0 ? `Clip #${index + 1}` : 'Clip',
       time: timeEl ? timeEl.textContent.trim() : '',
-      index
+      index,
+      captionText: readCaptionText(card)
     };
   }
 
-  function setActiveCard(card) {
+  function setActiveCard(card, interactionTarget = null) {
     if (!card || !(card instanceof Element)) {
       return null;
     }
@@ -50,12 +71,19 @@
     activeCardEl = card;
     activeClipMeta = extractClipMeta(card);
 
+    const clickedActionControl = Boolean(
+      interactionTarget &&
+        typeof interactionTarget.closest === 'function' &&
+        interactionTarget.closest('button, textarea, input, select, .action-card-actions')
+    );
+
     const api = getApi();
     if (api && api.runtime && typeof api.runtime.sendMessage === 'function') {
       try {
         const result = api.runtime.sendMessage({
           type: 'CLIP_SELECTED',
-          clip: activeClipMeta
+          clip: activeClipMeta,
+          clickedActionControl
         });
         if (result && typeof result.catch === 'function') {
           result.catch(() => {
@@ -172,6 +200,51 @@
     return { ok: true, clip: meta };
   }
 
+  function submitTextToActiveClip(text) {
+    const card = resolveActiveCard();
+    if (!card) {
+      return {
+        ok: false,
+        error: 'No clip selected — click any clip on the page first.'
+      };
+    }
+
+    const captionTextarea = findCaptionTextarea(card);
+    if (!captionTextarea) {
+      return {
+        ok: false,
+        error: 'Could not find the caption box inside the selected clip (expand the clip if collapsed).'
+      };
+    }
+
+    if (captionTextarea.disabled || captionTextarea.readOnly) {
+      return {
+        ok: false,
+        error: 'Clip is locked — click "Cancel Confirm" on the clip first.'
+      };
+    }
+
+    const nextText = typeof text === 'string' ? text : '';
+    const nativeSetter = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      'value'
+    )?.set;
+
+    if (nativeSetter) {
+      nativeSetter.call(captionTextarea, nextText);
+    } else {
+      captionTextarea.value = nextText;
+    }
+
+    captionTextarea.setAttribute('value', nextText);
+    captionTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+    captionTextarea.dispatchEvent(new Event('change', { bubbles: true }));
+
+    const meta = extractClipMeta(card);
+    activeClipMeta = meta;
+    return { ok: true, clip: meta };
+  }
+
   // Track whichever clip card the user clicks inside on the page.
   const handlePageInteraction = (event) => {
     if (isDispatchingReplay) {
@@ -183,7 +256,7 @@
     }
     const card = target.closest(CLIP_CARD_SELECTOR);
     if (card) {
-      setActiveCard(card);
+      setActiveCard(card, target);
     }
   };
 
@@ -208,6 +281,11 @@
 
       if (message.type === 'REPLAY_ACTIVE_CLIP') {
         sendResponse(triggerReplayOnActiveClip());
+        return false;
+      }
+
+      if (message.type === 'SUBMIT_TO_ACTIVE_CLIP') {
+        sendResponse(submitTextToActiveClip(message.text));
         return false;
       }
 
