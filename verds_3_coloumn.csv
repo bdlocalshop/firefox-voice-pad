@@ -1,0 +1,120 @@
+﻿picks up,picking up,তুলে নেওয়া
+puts down,putting down,নিচে রাখা
+places,placing,কোনো স্থানে রাখা
+holds,holding,ধরে রাখা
+grabs,grabbing,শক্ত করে ধরা
+releases,releasing,ছেড়ে দেওয়া
+moves,moving,সরানো
+lifts,lifting,উপরে তোলা
+lowers,lowering,নিচে নামানো
+carries,carrying,বহন করা
+takes,taking,নেওয়া
+gives,giving,দেওয়া
+passes,passing,এগিয়ে দেওয়া / হাতে দেওয়া
+throws,throwing,ছুড়ে ফেলা
+catches,catching,ধরে ফেলা
+drops,dropping,ফেলে দেওয়া
+pushes,pushing,ধাক্কা দেওয়া
+pulls,pulling,টানা
+drags,dragging,টেনে নিয়ে যাওয়া
+adjusts,adjusting,ঠিকভাবে সাজানো বা সমন্বয় করা
+touches,touching,স্পর্শ করা
+points at,pointing at,আঙুল দিয়ে নির্দেশ করা
+presses,pressing,চাপ দেওয়া
+taps,tapping,হালকাভাবে টোকা দেওয়া
+grips,gripping,শক্তভাবে আঁকড়ে ধরা
+rotates,rotating,ঘোরানো
+turns,turning,ঘুরিয়ে দেওয়া
+flips,flipping,উল্টে দেওয়া
+opens,opening,খোলা
+closes,closing,বন্ধ করা
+folds,folding,ভাঁজ করা
+unfolds,unfolding,ভাঁজ খোলা
+wipes,wiping,মুছে পরিষ্কার করা
+cleans,cleaning,পরিষ্কার করা
+scrubs,scrubbing,ঘষে পরিষ্কার করা
+rubs,rubbing,ঘষা
+shakes,shaking,ঝাঁকানো
+squeezes,squeezing,চেপে ধরা
+stretches,stretching,টেনে প্রসারিত করা
+tears,tearing,ছিঁড়ে ফেলা
+eats,eating,খাওয়া
+drinks,drinking,পান করা
+holds a cup,holding a cup,কাপ ধরে রাখা
+picks up food,picking up food,খাবার তুলে নেওয়া
+pours,pouring,ঢালা
+stirs,stirring,নাড়ানো
+mixes,mixing,মেশানো
+cuts food,cutting food,খাবার কাটা
+serves food,serving food,খাবার পরিবেশন করা
+washes dishes,washing dishes,থালাবাসন ধোয়া
+fills a glass,filling a glass,গ্লাসে তরল ভরা
+opens a bottle,opening a bottle,বোতল খোলা
+sweeps the floor,sweeping the floor,মেঝে ঝাড়ু দেওয়া
+mops the floor,mopping the floor,মেঝে মোছা
+washes hands,washing hands,হাত ধোয়া
+dries hands,drying hands,হাত শুকানো
+opens a door,opening a door,দরজা খোলা
+closes a door,closing a door,দরজা বন্ধ করা
+sits down,sitting down,বসে পড়া
+stands up,standing up,দাঁড়ানো
+walks,walking,হাঁটা
+bends down,bending down,নিচু হওয়া
+reaches for an object,reaching for an object,কোনো বস্তুর দিকে হাত বাড়ানো
+arranges objects,arranging objects,জিনিসপত্র সাজানো
+packs an item,packing an item,কোনো জিনিস প্যাক করা
+unpacks an item,unpacking an item,প্যাকেট থেকে জিনিস বের করা
+writes on paper,writing on paper,কাগজে লেখা
+reads a document,reading a document,কোনো নথি পড়া
+cuts with scissors,cutting with scissors,কাঁচি দিয়ে কাটা
+uses a tool,using a tool,কোনো সরঞ্জাম ব্যবহার করা
+hammers,hammering,হাতুড়ি দিয়ে পেটানো
+drills,drilling,ছিদ্র করা / ড্রিল করা
+screws,screwing,স্ক্রু লাগানো / প্যাঁচানো
+unscrews,unscrewing,স্ক্রু খোলা
+tightens,tightening,শক্ত করে আঁটা / টাইট দেওয়া
+loosens,loosening,ঢিলা করা
+saws,sawing,করাত দিয়ে কাটা
+sands,sanding,শিরীষ কাগজ দিয়ে ঘষে মসৃণ করা
+polishes,polishing,পালিশ করা / চকচকে করা
+paints,painting,রং করা
+welds,welding,ঝালাই করা
+solders,soldering,তাতাল দিয়ে ঝালাই করা
+assembles,assembling,যন্ত্রাংশ একত্র করে জোড়া লাগানো
+disassembles,disassembling,যন্ত্রাংশ খুলে আলাদা করা
+fastens,fastening,আটকানো / বাঁধা
+ties,tying,বাঁধা / গিঁট দেওয়া
+unties,untying,গিঁট খোলা
+wraps,wrapping,মোড়ানো
+unwraps,unwrapping,মোড়ক খোলা
+seals,sealing,সিল করা / মুখ বন্ধ করা
+tapes,taping,টেপ লাগানো
+glues,gluing,আঠা লাগানো
+stacks,stacking,স্তূপ করে সাজানো
+unstacks,unstacking,স্তূপ থেকে নামানো
+sorts,sorting,বাছাই করা / আলাদা করা
+loads,loading,বোঝাই করা / মাল তোলা
+unloads,unloading,মাল নামানো / খালাস করা
+measures,measuring,মাপা / পরিমাপ করা
+marks,marking,দাগ দেওয়া / চিহ্নিত করা
+inspects,inspecting,পরীক্ষা করা / যাচাই করা
+repairs,repairing,মেরামত করা
+digs,digging,মাটি খোঁড়া
+shovels,shoveling,বেলচা দিয়ে তোলা বা সরানো
+sweeps,sweeping,ঝাড়ু দেওয়া
+sews,sewing,সেলাই করা
+stitches,stitching,ফোঁড় দেওয়া / সেলাই করা
+weaves,weaving,বোনা / তাঁত বোনা
+kneads,kneading,ময়দা বা মাটি ছানা / মাখা
+grinds,grinding,গুঁড়ো করা / ঘষে ধার দেওয়া
+clamps,clamping,ক্ল্যাম্প দিয়ে আটকে ধরা
+inserts,inserting,ভেতরে প্রবেশ করানো / ঢোকানো
+extracts,extracting,টেনে বের করা
+twists,twisting,মোচড়ানো / পাকানো
+bends,bending,বাঁকানো
+hammers a nail,hammering a nail,পেরেক ঠোকা
+operates a machine,operating a machine,মেশিন চালানো
+presses a button,pressing a button,বোতাম চাপা
+pulls a lever,pulling a lever,লিভার টানা
+plugs in,plugging in,প্লাগ লাগানো
+unplugs,unplugging,প্লাগ খোলা

@@ -1,0 +1,64 @@
+
+## 4. `PROMPTS.md` (Step-by-Step Prompts for Google Antigravity)
+
+Run these 4 prompts sequentially in Google Antigravity:
+
+### Prompt 1: Project Scaffolding & Exact UI Layout
+```text
+Read PRD.md, RULES.md, AGENTS.md, and inspect docs/ui-reference/inicial-design.png.
+Create the complete Firefox add-on folder structure:
+1. manifest.json (Manifest V3 for Firefox with gecko ID, storage permission, SVG icon, and popup/popup.html as default_popup).
+2. icons/icon.svg (a clean, minimal microphone + text pad icon).
+3. popup/popup.html and popup/popup.css matching docs/ui-reference/inicial-design.png:
+   - Compact 380px x 420px modern clean UI.
+   - Top bar with: "play" button, "submit" button, a clean SVG pentagon settings icon button, and an "X" close button on the far right.
+   - Middle section: large editable <textarea id="main-textarea"> filling the center space.
+   - Bottom bar with: "delete" button on the left, "read" button in the center, and "Write" button on the right.
+   - Add clean visual state classes for active recording on "Write" (.is-writing with pulsing red dot/border) and active speaking on "read" (.is-reading).
+Do not add external libraries. Keep play, submit, and the pentagon button visually present as placeholders.
+
+### Prompt 2: Text Persistence, Close (X), delete, and read Logic
+```text
+Implement the core editor, persistence, close, delete, and read features in popup/popup.js following PRD.md and RULES.md:
+1. Storage Persistence: On popup load, restore saved text from browser.storage.local into #main-textarea and focus it at the end. Automatically save to browser.storage.local whenever the user types, pastes, or modifies text.
+2. Close Button ("X"): Stop any speech synthesis/recognition and call window.close().
+3. "delete" Button:
+   - Check if text is selected in #main-textarea (selectionStart !== selectionEnd).
+   - If selected: delete ONLY the selected text, place cursor at selectionStart, refocus #main-textarea, and save to storage.
+   - If nothing is selected: clear all text in #main-textarea, refocus, and save empty string to storage.
+4. "read" Button:
+   - Check if text is selected in #main-textarea.
+   - If selected: read ONLY the selected text aloud using window.speechSynthesis (en-US).
+   - If nothing is selected: read ALL text in #main-textarea aloud.
+   - Cancel any ongoing speech before starting, toggle the .is-reading state while speaking, and refocus #main-textarea.
+
+### Prompt 3: Write Button Toggle, Auto-Off Interface Listener & Cursor-Aware Speech-to-Text
+```text
+Implement the English Speech-to-Text "Write" feature in popup/popup.js and create the permission helper files (permission/permission.html and permission/permission.js) following PRD.md and AGENTS.md:
+1. Toggle & Auto-Off Behavior:
+   - Clicking "Write" toggles listening ON and OFF.
+   - Add a document-level pointerdown/click listener: whenever "Write" is ON and the user clicks ANYWHERE in the popup EXCEPT inside #main-textarea (or on #btn-write itself), immediately switch "Write" OFF and stop recognition.
+   - Clicking inside #main-textarea while "Write" is ON MUST keep "Write" ON so the user can reposition their cursor or select text mid-dictation.
+2. Cursor & Selection Insertion Rules:
+   - Use SpeechRecognition (lang = 'en-US', continuous = true, interimResults = true).
+   - Whenever a final speech transcript arrives, read the live #main-textarea.selectionStart and selectionEnd:
+     - If text is selected (selectionStart !== selectionEnd), remove/replace that selected text with the newly spoken text and place the cursor right after the inserted text.
+     - If cursor is placed anywhere in the text (or at the end), insert the spoken text at that exact cursor position (adding a smart leading space if needed so words don't merge) and move the cursor to the end of the inserted text.
+   - Save updated text to browser.storage.local immediately after each insertion.
+3. Firefox Mic Permission Helper:
+   - If SpeechRecognition triggers a "not-allowed" or "service-not-allowed" error inside the popup, stop "Write" and open browser.tabs.create({ url: browser.runtime.getURL('permission/permission.html') }) where a single button calls navigator.mediaDevices.getUserMedia({ audio: true }) to grant permanent mic permission for the add-on.
+
+
+### Prompt 4: Edge-Case Audit & Final Polish
+```text
+Review all files against PRD.md, RULES.md, and AGENTS.md:
+1. Verify CSP compliance (zero inline JS or inline event handlers in HTML).
+2. Verify that if the user selects text, turns "Write" ON, and speaks, the selected text is cleanly replaced and subsequent spoken phrases continue appending from the new cursor position without overwriting earlier text.
+3. Verify that if the user clicks "play", "submit", the pentagon icon, "delete", or "read" while "Write" is ON, "Write" turns OFF cleanly.
+4. Add a small subtle status footer or tooltip hint (without altering the layout of initial-design.png) so the user knows if Firefox's offline speech recognition needs enabling or permission.
+5. Provide brief step-by-step instructions on how to load the folder in Firefox (about:debugging) and verify SpeechRecognition works.
+
+
+### Quick Tip for Testing in Firefox
+### When you load the add-on via about:debugging#/runtime/this-firefox -> Load Temporary Add-on (selecting manifest.json):
+### If you are on a Firefox version prior to Firefox 160 or SpeechRecognition isn't active yet, type about:config in Firefox's address bar, search for media.webspeech.recognition.enable and media.webspeech.recognition.force_enable, and set both to true. In Firefox 160+, English speech recognition works automatically out of the box.

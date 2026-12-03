@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "Firefox Voice Pad",
+  "version": "1.0.0",
+  "description": "A compact offline-capable voice pad for English speech-to-text dictation and text-to-speech playback.",
+  "icons": {
+    "16": "icons/icon.svg",
+    "32": "icons/icon.svg",
+    "48": "icons/icon.svg",
+    "96": "icons/icon.svg"
+  },
+  "action": {
+    "default_title": "Firefox Voice Pad",
+    "default_icon": {
+      "16": "icons/icon.svg",
+      "32": "icons/icon.svg",
+      "48": "icons/icon.svg"
+    }
+  },
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://120.79.192.226/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://120.79.192.226/*"
+      ],
+      "js": [
+        "content/clip-bridge.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "voice-pad@bdlocalshop.com",
+      "strict_min_version": "115.0"
+    }
+  }
+}
