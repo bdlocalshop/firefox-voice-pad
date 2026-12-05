@@ -475,7 +475,9 @@
 
           if (!this.isWriting) {
             if (availability === 'available') {
-              this._setStatusHint('', false);
+              if (this.statusHintEl && this.statusHintEl.classList.contains('is-warning')) {
+                this._setStatusHint('', false);
+              }
             } else if (availability === 'downloadable' || availability === 'downloading') {
               this._setStatusHint('Click Write to download en-US speech model.', false);
             } else if (availability === 'unavailable') {
@@ -998,6 +1000,12 @@
     setActiveClip(clip) {
       this.activeClip = clip || null;
       const label = formatClipLabel(clip);
+      if (clip && clip.title) {
+        const titleLabel = clip.time ? `${clip.title} ${clip.time}` : clip.title;
+        document.title = `${titleLabel} - Firefox Voice Pad`;
+      } else {
+        document.title = 'Firefox Voice Pad';
+      }
       if (this.replayButton) {
         this.replayButton.title = clip ? `Replay ${label}` : 'Replay selected clip';
       }

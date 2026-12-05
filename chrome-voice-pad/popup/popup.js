@@ -931,6 +931,12 @@
     setActiveClip(clip) {
       this.activeClip = clip || null;
       const label = formatClipLabel(clip);
+      if (clip && clip.title) {
+        const titleLabel = clip.time ? `${clip.title} ${clip.time}` : clip.title;
+        document.title = `Chrome Voice Pad - ${titleLabel}`;
+      } else {
+        document.title = 'Chrome Voice Pad';
+      }
       if (this.replayButton) {
         this.replayButton.title = clip ? `Replay ${label}` : 'Replay selected clip';
       }

@@ -9,11 +9,31 @@
   const CLIP_CARD_SELECTOR = '.action-card';
   const CAPTION_TEXTAREA_SELECTOR =
     'textarea.action-caption-textarea, textarea.phonetic-textarea, .action-body textarea, textarea';
+  const PAGE_INPUT_SELECTOR =
+    'input, textarea, select, [contenteditable="true"], .meta-input-box, .meta-caret';
   const INTERACTIVE_SELECTOR = 'button, textarea, input, select, option, a, [role="button"]';
 
   let activeCardEl = null;
   let activeClipMeta = null;
   let isDispatchingReplay = false;
+  let lastReportedInputActive = false;
+
+  function notifyPageInputFocus(active) {
+    if (lastReportedInputActive === active) {
+      return;
+    }
+    lastReportedInputActive = active;
+
+    const api = getApi();
+    if (api && api.runtime && typeof api.runtime.sendMessage === 'function') {
+      try {
+        const res = api.runtime.sendMessage({ type: 'PAGE_INPUT_FOCUS', active });
+        if (res && typeof res.catch === 'function') {
+          res.catch(() => {});
+        }
+      } catch (_) {}
+    }
+  }
 
   function getApi() {
     if (typeof browser !== 'undefined') {
@@ -245,7 +265,8 @@
     return { ok: true, clip: meta };
   }
 
-  // Track whichever clip card the user clicks inside on the page.
+  // Track whichever clip card the user clicks inside on the page, and hold auto-raise
+  // while typing into a page input/textarea or interacting with the Scene dropdown.
   const handlePageInteraction = (event) => {
     if (isDispatchingReplay) {
       return;
@@ -254,6 +275,11 @@
     if (!target || typeof target.closest !== 'function') {
       return;
     }
+
+    if (event.type === 'pointerdown') {
+      notifyPageInputFocus(Boolean(target.closest(PAGE_INPUT_SELECTOR)));
+    }
+
     const card = target.closest(CLIP_CARD_SELECTOR);
     if (card) {
       setActiveCard(card, target);
@@ -262,6 +288,31 @@
 
   document.addEventListener('pointerdown', handlePageInteraction, true);
   document.addEventListener('click', handlePageInteraction, true);
+
+  document.addEventListener(
+    'focusin',
+    (event) => {
+      const target = event.target;
+      if (target && typeof target.closest === 'function') {
+        notifyPageInputFocus(Boolean(target.closest(PAGE_INPUT_SELECTOR)));
+      }
+    },
+    true
+  );
+
+  document.addEventListener(
+    'focusout',
+    () => {
+      setTimeout(() => {
+        const active = document.activeElement;
+        const stillInInput = Boolean(
+          active && typeof active.closest === 'function' && active.closest(PAGE_INPUT_SELECTOR)
+        );
+        notifyPageInputFocus(stillInInput);
+      }, 100);
+    },
+    true
+  );
 
   const api = getApi();
   if (api && api.runtime && api.runtime.onMessage) {
