@@ -3,9 +3,9 @@
 
   const POPUP_PATH = 'popup/popup.html';
   const WINDOW_WIDTH = 396;
-  const WINDOW_HEIGHT = 354;
-  const RAISE_DELAY_MS = 120;
-  const RAISE_COOLDOWN_MS = 350;
+  const WINDOW_HEIGHT = 298;
+  const RAISE_DELAY_MS = 60;
+  const RAISE_COOLDOWN_MS = 200;
 
   let popupWindowId = null;
   let raiseTimer = null;
@@ -194,9 +194,29 @@
     });
   }
 
+  if (ext.api.tabs && ext.api.tabs.onActivated) {
+    ext.api.tabs.onActivated.addListener((activeInfo) => {
+      if (activeInfo && activeInfo.windowId !== popupWindowId) {
+        pageInputActive = false;
+        scheduleRaisePopupWindow();
+      }
+    });
+  }
+
   if (ext.api.runtime && ext.api.runtime.onMessage) {
     ext.api.runtime.onMessage.addListener((message) => {
-      if (!message || message.type !== 'PAGE_INPUT_FOCUS') {
+      if (!message || typeof message.type !== 'string') {
+        return;
+      }
+
+      if (message.type === 'CLIP_SELECTED') {
+        if (!pageInputActive) {
+          scheduleRaisePopupWindow();
+        }
+        return;
+      }
+
+      if (message.type !== 'PAGE_INPUT_FOCUS') {
         return;
       }
 

@@ -6,7 +6,6 @@
   const VOCAB_STORAGE_KEY = 'vocab_list';
   const DEFAULT_VOCAB_PATH = 'data/default-vocab.csv';
   const SAVE_DEBOUNCE_MS = 250;
-  const TYPING_PAUSE_MS = 3000;
   const MAX_NORMAL_CHARS = 300;
 
   /**
@@ -144,44 +143,17 @@
     constructor(textarea) {
       this.textarea = textarea;
       this.onUserChange = null;
-      this._lastKnownValue = '';
-      this._previousState = null;
-      this._lastTypingBurstAt = 0;
+      this._clipResetSnapshot = null;
     }
 
-    initHistory(currentValue, savedPreviousValue) {
-      this._lastKnownValue = typeof currentValue === 'string' ? currentValue : '';
-      this._previousState = typeof savedPreviousValue === 'string' ? savedPreviousValue : null;
-      this._lastTypingBurstAt = 0;
+    initClipSnapshot(savedSnapshot) {
+      this._clipResetSnapshot = typeof savedSnapshot === 'string' ? savedSnapshot : null;
     }
 
-    _recordPreviousState(value) {
-      this._previousState = value;
-      void StorageManager.savePreviousTextNow(value);
-    }
-
-    handleUserInput(inputType = '') {
-      const nextValue = this.textarea.value;
-      if (nextValue === this._lastKnownValue) {
-        return;
-      }
-
-      const now = Date.now();
-      const isContinuousTyping =
-        inputType === 'insertText' ||
-        inputType === 'deleteContentBackward' ||
-        inputType === 'deleteContentForward';
-
-      if (
-        !isContinuousTyping ||
-        now - this._lastTypingBurstAt > TYPING_PAUSE_MS ||
-        this._previousState === null
-      ) {
-        this._recordPreviousState(this._lastKnownValue);
-      }
-
-      this._lastTypingBurstAt = isContinuousTyping ? now : 0;
-      this._lastKnownValue = nextValue;
+    saveClipResetSnapshot(value) {
+      const snapshot = typeof value === 'string' ? value : '';
+      this._clipResetSnapshot = snapshot;
+      void StorageManager.savePreviousTextNow(snapshot);
     }
 
     getSelectionRange() {
@@ -208,14 +180,9 @@
       this.textarea.classList.toggle('is-over-limit', isOverLimit);
     }
 
-    setTextAndPersist(nextText, { focus = true, recordUndo = true } = {}) {
+    setTextAndPersist(nextText, { focus = true } = {}) {
       const safeText = typeof nextText === 'string' ? nextText : '';
-      if (recordUndo && safeText !== this._lastKnownValue) {
-        this._recordPreviousState(this._lastKnownValue);
-      }
       this.textarea.value = safeText;
-      this._lastKnownValue = safeText;
-      this._lastTypingBurstAt = 0;
       this.updateLengthState();
       if (focus) {
         this.focusAtEnd();
@@ -228,22 +195,15 @@
     }
 
     resetAction() {
-      if (this._previousState === null || this._previousState === this.textarea.value) {
+      if (this._clipResetSnapshot === null) {
         this.focusAtEnd();
         return false;
       }
 
-      const restoredValue = this._previousState;
-      this._previousState = null;
-      this._lastKnownValue = restoredValue;
-      this._lastTypingBurstAt = 0;
+      const restoredValue = this._clipResetSnapshot;
       this.textarea.value = restoredValue;
       this.updateLengthState();
       this.focusAtEnd();
-      if (typeof this.onUserChange === 'function') {
-        this.onUserChange();
-      }
-      void StorageManager.savePreviousTextNow(null);
       void StorageManager.saveTextNow(restoredValue);
       return true;
     }
@@ -269,13 +229,7 @@
       const nextValue = before + inserted + after;
       const newCursorPos = before.length + inserted.length - (needsTrailingSpace ? 1 : 0);
 
-      if (nextValue !== current) {
-        this._recordPreviousState(current);
-      }
-
       this.textarea.value = nextValue;
-      this._lastKnownValue = nextValue;
-      this._lastTypingBurstAt = 0;
       this.updateLengthState();
       this.textarea.focus();
       this.textarea.setSelectionRange(newCursorPos, newCursorPos);
@@ -952,6 +906,7 @@
         return;
       }
       const nextText = typeof clip.captionText === 'string' ? clip.captionText : '';
+      this.editor.saveClipResetSnapshot(nextText);
       this.editor.setTextAndPersist(nextText, { focus: false });
       this._lastLoadedClipKey = this._getClipKey(clip);
       this._hasUnsavedLocalEdits = false;
@@ -1522,12 +1477,11 @@
     if (!userEditedBeforeLoad && savedText) {
       textarea.value = savedText;
     }
-    editor.initHistory(textarea.value, savedPreviousText);
+    editor.initClipSnapshot(savedPreviousText);
     editor.updateLengthState();
     editor.focusAtEnd();
 
-    textarea.addEventListener('input', (event) => {
-      editor.handleUserInput(event.inputType || '');
+    textarea.addEventListener('input', () => {
       editor.updateLengthState();
       clipBridge.markLocalEdit();
       StorageManager.saveText(textarea.value);
@@ -1543,8 +1497,11 @@
 
     btnReset.addEventListener('click', () => {
       const restored = editor.resetAction();
+      if (restored) {
+        clipBridge._hasUnsavedLocalEdits = false;
+      }
       clipBridge._showTransientHint(
-        restored ? 'Restored previous text.' : 'No previous text state saved.',
+        restored ? 'Reset to saved clip text.' : 'No saved clip text yet — click a clip first.',
         !restored
       );
     });

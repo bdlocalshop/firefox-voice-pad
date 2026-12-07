@@ -10,13 +10,35 @@
   const CAPTION_TEXTAREA_SELECTOR =
     'textarea.action-caption-textarea, textarea.phonetic-textarea, .action-body textarea, textarea';
   const PAGE_INPUT_SELECTOR =
-    'input, textarea, select, [contenteditable="true"], .meta-input-box, .meta-caret';
+    'input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [contenteditable="true"], .meta-caret:not(:disabled)';
   const INTERACTIVE_SELECTOR = 'button, textarea, input, select, option, a, [role="button"]';
 
   let activeCardEl = null;
   let activeClipMeta = null;
   let isDispatchingReplay = false;
   let lastReportedInputActive = false;
+
+  function isEditableElementActive(target) {
+    if (!target || typeof target.closest !== 'function') {
+      return false;
+    }
+    const metaBox = target.closest('.meta-input-box');
+    if (metaBox) {
+      const boxInput = metaBox.querySelector('input, select');
+      return Boolean(boxInput && !boxInput.disabled && !boxInput.readOnly);
+    }
+    const matched = target.closest(PAGE_INPUT_SELECTOR);
+    if (!matched) {
+      return false;
+    }
+    if ('disabled' in matched && matched.disabled) {
+      return false;
+    }
+    if ('readOnly' in matched && matched.readOnly) {
+      return false;
+    }
+    return true;
+  }
 
   function notifyPageInputFocus(active) {
     if (lastReportedInputActive === active) {
@@ -277,7 +299,7 @@
     }
 
     if (event.type === 'pointerdown') {
-      notifyPageInputFocus(Boolean(target.closest(PAGE_INPUT_SELECTOR)));
+      notifyPageInputFocus(isEditableElementActive(target));
     }
 
     const card = target.closest(CLIP_CARD_SELECTOR);
@@ -292,10 +314,7 @@
   document.addEventListener(
     'focusin',
     (event) => {
-      const target = event.target;
-      if (target && typeof target.closest === 'function') {
-        notifyPageInputFocus(Boolean(target.closest(PAGE_INPUT_SELECTOR)));
-      }
+      notifyPageInputFocus(isEditableElementActive(event.target));
     },
     true
   );
@@ -304,11 +323,7 @@
     'focusout',
     () => {
       setTimeout(() => {
-        const active = document.activeElement;
-        const stillInInput = Boolean(
-          active && typeof active.closest === 'function' && active.closest(PAGE_INPUT_SELECTOR)
-        );
-        notifyPageInputFocus(stillInInput);
+        notifyPageInputFocus(isEditableElementActive(document.activeElement));
       }, 100);
     },
     true
